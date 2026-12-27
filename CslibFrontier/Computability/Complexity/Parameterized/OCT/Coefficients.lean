@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Parameterized.OCT.Shadow
-public import CslibFrontier.Foundations.Data.Polynomial.CoeffList.Jet
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffNorm1
+import CslibFrontier.Foundations.Data.Polynomial.CoeffList.Jet
 
 /-!
 # Computing shadow columns with integer coefficient lists
@@ -41,7 +41,7 @@ public section
 
 namespace Cslib.Complexity.OCT.Coefficients
 
-open Polynomial Shadow Cslib.ForMathlib.Polynomial.CoeffList
+open Polynomial Shadow
 
 variable {U S T R K : Type*} {j d : ℕ}
 
@@ -63,17 +63,17 @@ theorem mem_monomials [DecidableEq S] {xs : List S} (hx : ∀ x, x ∈ xs) (a : 
     exact List.mem_dedup.mpr (List.mem_flatMap.mpr ⟨i, hx i, List.mem_map.mpr ⟨b, ih b, rfl⟩⟩)
 
 /-- Choose a variable from each linear form and a row from the preceding level. -/
-abbrev Index (S T : Type*) (j : ℕ) := S × T × Row S T j
+private abbrev Index (S T : Type*) (j : ℕ) := S × T × Row S T j
 
 /-- The monomial pair receiving the product of the three chosen entries. -/
-@[expose] def destination (i : Index S T j) : Row S T (j + 1) :=
+private def destination (i : Index S T j) : Row S T (j + 1) :=
   let (s, t, left, right) := i
   (Sym.cons s left, Sym.cons t right)
 
 variable [DecidableEq S] [DecidableEq T]
 
 /-- The contribution to a specified row, zero when either monomial differs. -/
-@[expose] def term [Zero R] [Mul R] (a : S → R) (b : T → R) (prev : Row S T j → R)
+private def term [Zero R] [Mul R] (a : S → R) (b : T → R) (prev : Row S T j → R)
     (r : Row S T (j + 1)) (i : Index S T j) : R :=
   if r = destination i then
     let (s, t, row) := i
@@ -83,7 +83,7 @@ variable [DecidableEq S] [DecidableEq T]
 variable [Fintype S] [Fintype T]
 
 /-- Expand one coefficient update into contributions indexed by triples. -/
-theorem step_eq [AddCommMonoid R] [Mul R] (a : S → R) (b : T → R) (prev : Row S T j → R)
+private theorem step_eq [AddCommMonoid R] [Mul R] (a : S → R) (b : T → R) (prev : Row S T j → R)
     (r : Row S T (j + 1)) :
     step a b prev r = ∑ i, term a b prev r i := by
   simp only [step, Finset.sum_apply, Pi.single_apply, Fintype.sum_prod_type, term, destination]
@@ -164,9 +164,10 @@ theorem coeff_norm {a : U → S → ℤ[X]} {b : U → T → ℤ[X]} {A B : ℕ}
 
 variable (xs : List S) (ys : List T)
 
+open Cslib.ForMathlib.Polynomial.CoeffList in
 /-- Compute one coefficient column, materializing each intermediate level. A missing
 label at positive degree gives the zero column. -/
-def build [Semiring R] (d : ℕ) (a : U → S → List R) (b : U → T → List R) :
+@[nospecialize] def build [Semiring R] (d : ℕ) (a : U → S → List R) (b : U → T → List R) :
     (j : ℕ) → List U → Row S T j → List R
   | 0, _ => fun r => if r = (Sym.nil, Sym.nil) then [1] else []
   | _ + 1, [] => fun _ => []
@@ -181,6 +182,7 @@ def build [Semiring R] (d : ℕ) (a : U → S → List R) (b : U → T → List 
         mulJet width (mulJet (d + d + 1) (a u s) (b u t)) ((table.lookup row).getD [])
       else []
 
+open Cslib.ForMathlib.Polynomial.CoeffList in
 /-- Reading the table gives the polynomial shadow coefficient. Only the degrees
 of the represented entries matter, regardless of input padding. -/
 theorem build_spec [Semiring R] (hx : ∀ x, x ∈ xs) (hy : ∀ y, y ∈ ys)

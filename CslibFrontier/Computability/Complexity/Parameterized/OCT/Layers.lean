@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Parameterized.OCT.Coefficients
-public import CslibFrontier.Computability.Complexity.Parameterized.OCT.Pivot
-import Mathlib.Data.List.Lex
+public import CslibFrontier.Computability.Complexity.Parameterized.OCT.PolyTransfer
+public import Mathlib.Algebra.Polynomial.CoeffList
+import CslibFrontier.Computability.Complexity.Parameterized.OCT.Coefficients
+import CslibFrontier.Computability.Complexity.Parameterized.OCT.Pivot
 
 /-!
 # Selecting shadow layers by polynomial minors
@@ -83,7 +84,7 @@ variable [Fintype U]
 
 /-- Grow the empty set one label at a time and keep the columns chosen by integer pivots.
 The degree bound `d` refers to a single entry in either input matrix. -/
-def layer (d : ℕ) (a : U → S → List ℤ) (b : U → T → List ℤ) : ℕ → Finset (Finset U)
+@[nospecialize] def layer (d : ℕ) (a : U → S → List ℤ) (b : U → T → List ℤ) : ℕ → Finset (Finset U)
   | 0 => {∅}
   | j + 1 =>
     let rs := rows xs ys (j + 1)

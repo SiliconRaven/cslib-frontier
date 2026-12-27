@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Parameterized.OCT.Iterative
-public import CslibFrontier.Computability.Complexity.Parameterized.OCT.Layers
 public import CslibFrontier.Computability.Complexity.Parameterized.OCT.Preprocess
 public import CslibFrontier.Computability.Complexity.Parameterized.OCT.RegionQueries
-public import CslibFrontier.Computability.Complexity.Parameterized.OCT.Weights
 public import CslibFrontier.Computability.Complexity.Parameterized.OCT.Rates
+import CslibFrontier.Computability.Complexity.Parameterized.OCT.Layers
+import CslibFrontier.Computability.Complexity.Parameterized.OCT.Weights
 
 /-!
 # A fixed-schedule compressor for Odd Cycle Transversal
@@ -53,7 +53,7 @@ variable {W H : Type*} [Fintype W] [Fintype H] [DecidableEq W] [DecidableEq H]
 
 /-- Use the supplied vertex order to number retained vertices and to break ties.
 Deduplicate the lifted regions before listing them. -/
-def regions (Z : Finset H) (m b : ℕ) : List (Finset H) :=
+@[nospecialize] def regions (Z : Finset H) (m b : ℕ) : List (Finset H) :=
   letI := orderH G hg
   let A : Input W ↥Z :=
     ⟨(Fintype.orderIsoFinOfCardEq ↥Z rfl).toEquiv, onList G.w hg.wnodup hg.wtotal⟩

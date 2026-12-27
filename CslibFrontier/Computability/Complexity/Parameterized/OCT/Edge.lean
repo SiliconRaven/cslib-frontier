@@ -70,9 +70,18 @@ abbrev Link (E : Type*) (k : ℕ) := E × Option (Bool × Fin (k + 1))
     have he : (link g k (e, z)).1 = (link g k (e, z)).2 := by rw [hu]
     cases z <;> simp [link] at he
 
-instance [Fintype E] [DecidableEq V] [DecidableEq E] (g : E → Bool → V) (k : ℕ) :
+instance [DecidableEq V] [DecidableEq E] (g : E → Bool → V) (k : ℕ) :
     DecidableRel (graph g k).Adj :=
-  inferInstanceAs (DecidableRel fun u v => ∃ l, link g k l = (u, v) ∨ link g k l = (v, u))
+  have copy_adj (v : V) (i : Fin (k + 1)) (e : E) (b : Bool) :
+      (graph g k).Adj (.inl (v, i)) (.inr (e, b)) ↔ g e b = v := by
+    cases b <;> simp [graph, Link, Option.exists, link]
+  fun
+    | .inl _, .inl _ => isFalse (by simp [graph, Link, Option.exists, link])
+    | .inl (v, i), .inr (e, b) => decidable_of_iff _ (copy_adj v i e b).symm
+    | .inr (e, b), .inl (v, i) =>
+      decidable_of_iff _ ((copy_adj v i e b).symm.trans ((graph g k).adj_comm _ _))
+    | .inr (e, a), .inr (f, b) => decidable_of_iff (e = f ∧ a ≠ b) (by
+      cases a <;> cases b <;> simp [graph, Link, Option.exists, link, eq_comm])
 
 theorem vertex_count [Fintype V] [Fintype E] (k : ℕ) :
     Fintype.card (Vertex V E k) = Fintype.card V * (k + 1) + Fintype.card E * 2 := by
@@ -130,23 +139,6 @@ private theorem encode_valid {g : E → Bool → V} {k : ℕ} {a : Iterative.Sol
     simp [link, encode, this]
   · simp [link, encode]
 
-/-- Charge every damaged edge to one of its missing private vertices. -/
-private def damaged {k : ℕ} (D : Finset (Vertex V E k)) : Finset E :=
-  Finset.univ.filter (fun e => .inr (e, false) ∈ D ∨ .inr (e, true) ∈ D)
-
-omit [Fintype V] in
-private theorem damaged_card {k : ℕ} (D : Finset (Vertex V E k)) :
-    (damaged D).card ≤ D.card := by
-  let f : E → Vertex V E k := fun e => .inr (e, decide (.inr (e, true) ∈ D))
-  apply Finset.card_le_card_of_injOn f
-  · intro e he
-    have h := (Finset.mem_filter.mp he).2
-    by_cases ht : .inr (e, true) ∈ D
-    · simp [f, ht]
-    · simpa [f, ht] using h.resolve_right ht
-  · intro e _ e' _ he
-    exact congrArg Prod.fst (Sum.inr.inj he)
-
 /-- Pick the first surviving copy. The default is unreachable at cost ≤ k. -/
 private def first {k : ℕ} (D : Finset (Vertex V E k)) (v : V) : Fin (k + 1) :=
   let s := Finset.univ.filter (fun i => .inl (v, i) ∉ D)
@@ -174,7 +166,7 @@ private theorem first_survives {k : ℕ} (D : Finset (Vertex V E k)) (hD : D.car
 /-- Delete damaged edges and read the color of the first surviving copy of each vertex. -/
 def decode {k : ℕ} (a : Iterative.Solution (Vertex V E k)) :
     Iterative.Solution V E :=
-  { deleted := damaged a.deleted
+  { deleted := a.deleted.toRight.image Prod.fst
     color := fun v => a.color (.inl (v, first a.deleted v)) }
 
 private theorem length_three : ∀ a b c d : Bool, a ≠ b → b ≠ c → d ≠ c → a ≠ d := by decide
@@ -184,14 +176,14 @@ theorem decode_valid {g : E → Bool → V} {k : ℕ}
     {a : Iterative.Solution (Vertex V E k)}
     (ha : Iterative.Valid (graph g k) Finset.univ k a) : Valid g k (decode a) := by
   obtain ⟨hk, hc⟩ := (along_links g k a).1 ha
-  refine ⟨(damaged_card a.deleted).trans hk, ?_⟩
+  refine ⟨Finset.card_image_le.trans (Finset.card_toRight_le.trans hk), ?_⟩
   intro e he
-  have hf : .inr (e, false) ∉ a.deleted ∧ .inr (e, true) ∉ a.deleted := by
-    simpa [decode, damaged] using he
+  have hf (s : Bool) : .inr (e, s) ∉ a.deleted := fun h =>
+    he (Finset.mem_image.mpr ⟨(e, s), Finset.mem_toRight.mpr h, rfl⟩)
   exact length_three _ _ _ _
-    (hc (e, some (false, first a.deleted (g e false))) (first_survives _ hk _) hf.1)
-    (hc (e, none) hf.1 hf.2)
-    (hc (e, some (true, first a.deleted (g e true))) (first_survives _ hk _) hf.2)
+    (hc (e, some (false, first a.deleted (g e false))) (first_survives _ hk _) (hf false))
+    (hc (e, none) (hf false) (hf true))
+    (hc (e, some (true, first a.deleted (g e true))) (first_survives _ hk _) (hf true))
 
 omit [DecidableEq V] [DecidableEq E] in
 /-- Budget-preserving reduction, including the zero-budget case. -/

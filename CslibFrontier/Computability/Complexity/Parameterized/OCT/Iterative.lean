@@ -18,14 +18,12 @@ import CslibFrontier.Foundations.Combinatorics.SimpleGraph.OddCycleTransversal
 Process the vertex list from the end. Adding one vertex to a feasible prefix grows the
 deletion set by at most one. A call to the compression procedure is needed only when the
 new deletion set exceeds the budget. The procedure may be any correct compressor.
-The bound counts calls only and gives no bound on the work within a call.
 
 ## Main definitions
 
 * `Cslib.Complexity.OCT.Iterative.Correct` specifies the success and failure cases required of the
   one-step compression procedure.
-* `Cslib.Complexity.OCT.Iterative.Result` records a certified answer and an upper bound
-  on the number of calls made by the recursion.
+* `Cslib.Complexity.OCT.Iterative.Result` certifies a witness or infeasibility.
 
 ## Main results
 
@@ -251,32 +249,27 @@ theorem Valid.enlarge [DecidableEq V] {a : Solution V} (ha : Valid G S k a) (v :
   exact ha.2.2 u w e ((Finset.mem_insert.mp hu).resolve_left du.1)
     ((Finset.mem_insert.mp hw).resolve_left dw.1) du.2 dw.2
 
-/-- A certified answer for a prefix together with a call count bounded by `n`. -/
-structure Result (G : SimpleGraph V) (S : Finset V) (k n : ℕ) where
+/-- A certified answer for a prefix. -/
+structure Result (G : SimpleGraph V) (S : Finset V) (k : ℕ) where
   /-- A feasible witness if one exists. -/
   found : Option (Solution V)
   /-- Every returned witness is valid. -/
   sound : ∀ a, found = some a → Valid G S k a
   /-- A negative answer rules out every feasible witness. -/
   complete : found = none → ¬ ∃ a, Valid G S k a
-  /-- Number of calls to the one-step compression procedure. -/
-  calls : ℕ
-  /-- The call count satisfies the claimed bound. -/
-  bound : calls ≤ n
 
 namespace Result
 
-/-- Return a valid prefix solution with its call count. -/
-@[expose] def yes (a : Solution V) (ha : Valid G S k a) (calls n : ℕ) (hb : calls ≤ n) :
-    Result G S k n :=
-  ⟨some a, fun _ eq => Option.some.inj eq ▸ ha, by simp, calls, hb⟩
+/-- Return a valid prefix solution. -/
+@[expose] def yes (a : Solution V) (ha : Valid G S k a) : Result G S k :=
+  ⟨some a, fun _ eq => Option.some.inj eq ▸ ha, by simp⟩
 
-/-- Return a certificate of infeasibility with its call count. -/
-@[expose] def no (ha : ¬ ∃ a, Valid G S k a) (calls n : ℕ) (hb : calls ≤ n) : Result G S k n :=
-  ⟨none, by simp, fun _ => ha, calls, hb⟩
+/-- Return a certificate of infeasibility. -/
+@[expose] def no (ha : ¬ ∃ a, Valid G S k a) : Result G S k :=
+  ⟨none, by simp, fun _ => ha⟩
 
 omit [LinearOrder V] in
-theorem isSome_iff {n : ℕ} (r : Result G S k n) :
+theorem isSome_iff (r : Result G S k) :
     r.found.isSome = true ↔ ∃ a, Valid G S k a := by
   cases h : r.found with
   | none => simpa using r.complete h
@@ -287,12 +280,12 @@ end Result
 /-- Either the enlarged solution still fits or its size is exactly k + 1. -/
 @[expose] def advance (o : Oracle) (ok : Correct o) (G : SimpleGraph V) [dec : DecidableRel G.Adj]
     (k : ℕ) (S : Finset V) (a : Solution V) (ha : Valid G S k a) (v : V) :
-    Result G (insert v S) k 1 :=
+    Result G (insert v S) k :=
   let T := insert v S
   let A := insert v a.deleted
   have enlarged : Valid G T (k + 1) ⟨A, a.color⟩ := ha.enlarge v
   if h : A.card ≤ k then
-    .yes ⟨A, a.color⟩ ⟨enlarged.1, h, enlarged.2.2⟩ 0 1 (by decide)
+    .yes ⟨A, a.color⟩ ⟨enlarged.1, h, enlarged.2.2⟩
   else
     have hc : ∀ u w, G.Adj u w → u ∈ T \ A → w ∈ T \ A → a.color u ≠ a.color w := by
       intro u w e hu hw
@@ -309,38 +302,32 @@ end Result
     have spec := ok _ _ I k (enumerates_split _ _ _ _ _) size
     match eq : o _ _ I k with
     | some b => .yes (assemble T A b)
-        ((spec.1 b eq).valid_assemble A a.color hc) 1 1 (by decide)
+        ((spec.1 b eq).valid_assemble A a.color hc)
     | none => .no (fun yes => spec.2 eq ((split_iff A enlarged.1 a.color hc).mpr yes))
-        1 1 (by decide)
 
 /-- Process the tail first. A failed tail rules out the enlarged graph by restriction. -/
 @[expose] def prefixes (o : Oracle) (ok : Correct o) (G : SimpleGraph V) [DecidableRel G.Adj]
-    (k : ℕ) : (vs : List V) → Result G vs.toFinset k vs.length
-  | [] => .yes ⟨∅, fun _ => false⟩ (by simp [Valid]) 0 0 (by decide)
+    (k : ℕ) : (vs : List V) → Result G vs.toFinset k
+  | [] => .yes ⟨∅, fun _ => false⟩ (by simp [Valid])
   | v :: vs =>
     let r := prefixes o ok G k vs
-    have h : Result G (v :: vs).toFinset k (v :: vs).length =
-        Result G (insert v vs.toFinset) k (vs.length + 1) := by simp
+    have h : Result G (v :: vs).toFinset k = Result G (insert v vs.toFinset) k := by simp
     Eq.mpr h <|
       match e : r.found with
       | none => .no (by
           rintro ⟨a, ha⟩
           exact r.complete e ⟨_, ha.restrict (Finset.subset_insert _ _)⟩)
-          r.calls (vs.length + 1) (Nat.le_succ_of_le r.bound)
-      | some a =>
-        let next := advance o ok G k vs.toFinset a (r.sound a e) v
-        ⟨next.found, next.sound, next.complete, r.calls + next.calls,
-          Nat.add_le_add r.bound next.bound⟩
+      | some a => advance o ok G k vs.toFinset a (r.sound a e) v
 
 /-- Search and decision for a finite, ordered presentation of a simple graph.
 When k is zero, a successful answer must itself color the full graph. -/
 @[expose] def solve [Fintype V] (o : Oracle) (ok : Correct o) (G : SimpleGraph V)
-    [DecidableRel G.Adj] (k : ℕ) : Result G Finset.univ k (Fintype.card V) :=
+    [DecidableRel G.Adj] (k : ℕ) : Result G Finset.univ k :=
   if h : Fintype.card V ≤ k then
-    .yes ⟨Finset.univ, fun _ => false⟩ (by simp [Valid, h]) 0 _ (Nat.zero_le _)
+    .yes ⟨Finset.univ, fun _ => false⟩ (by simp [Valid, h])
   else
     let r := prefixes o ok G k ((Finset.univ : Finset V).sort (· ≤ ·))
-    Eq.mp (by simp only [Finset.sort_toFinset, Finset.length_sort, Finset.card_univ]) r
+    Eq.mp (by simp only [Finset.sort_toFinset]) r
 
 /-- Given a correct compressor, the search succeeds exactly when the graph has
 a transversal of size at most the budget. -/

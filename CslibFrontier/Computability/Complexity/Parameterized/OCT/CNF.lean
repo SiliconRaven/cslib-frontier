@@ -107,13 +107,9 @@ private theorem mem_component (allH : ∀ x, x ∈ G.h) (v z : H) :
     rw [← ball_stable G allH v]
     exact Finset.mem_union_right _ (Finset.mem_filter.mpr
       ⟨List.mem_toFinset.mpr (allH y), x, hx, h⟩)
-  have closed (x y : H) (e : Relation.EqvGen G.outside x y) :
-      x ∈ component G v ↔ y ∈ component G v := by
-    induction e with
-    | refl => rfl
-    | rel x y e => exact ⟨step x y (.inl e), step y x (.inr e)⟩
-    | symm _ _ _ ih => exact ih.symm
-    | trans _ _ _ _ _ a b => exact a.trans b
+  have closed : Relation.EqvGen G.outside ≤
+      fun x y => (x ∈ component G v ↔ y ∈ component G v) :=
+    Relation.eqvGen_le fun x y e => ⟨step x y (.inl e), step y x (.inr e)⟩
   exact ⟨sound _ _, fun e => (closed _ _ e).mp (seed _)⟩
 
 end Components
@@ -281,12 +277,9 @@ private theorem encode (allH : ∀ v, v ∈ G.h) (d c : T → Bool) (t : H → B
       have same : ∀ a b x y : Bool, a ≠ b → x ≠ y → (a ^^ x) = (b ^^ y) := by decide
       have required : ∀ a b x : Bool, a ≠ x → (a == b) = (b ^^ x) := by decide
       rw [required _ _ _ (hc u v eu du), required _ _ _ (hc w z ew dw)]
-      clear eu ew ne
-      induction ez with
-      | refl => rfl
-      | rel x y e => exact same _ _ _ _ (G.bipartite x y e) (ho x y e rfl rfl)
-      | symm _ _ _ ih => exact ih.symm
-      | trans _ _ _ _ _ a b => exact a.trans b
+      exact Relation.eqvGen_le (r := G.outside)
+        (r' := fun x y => (G.base x ^^ t x) = (G.base y ^^ t y))
+        (fun x y e => same _ _ _ _ (G.bipartite x y e) (ho x y e rfl rfl)) v z ez
 
 private theorem formula_width : Counter.Width3 (formula G) := by
   intro l hl
@@ -340,15 +333,19 @@ For an edge split by the promotion, either orientation creates a crossing edge. 
   bipartite v z e := G.bipartite v z e
 
 instance [DecidableRel G.inside] [DecidableRel G.cross] [DecidableRel G.outside] :
-    DecidableRel (region G J).inside := by
-  rintro (u|v) (w|z) <;> dsimp [region] <;> infer_instance
+    DecidableRel (region G J).inside
+  | .inl u, .inl w => inferInstanceAs (Decidable (G.inside u w))
+  | .inl u, .inr v => inferInstanceAs (Decidable (G.cross u v))
+  | .inr v, .inl u => inferInstanceAs (Decidable (G.cross u v))
+  | .inr v, .inr z => inferInstanceAs (Decidable (G.outside v z))
 
 instance [DecidableRel G.outside] : DecidableRel (region G J).outside :=
   fun v z => inferInstanceAs (Decidable (G.outside v z))
 
 instance [DecidableRel G.cross] [DecidableRel G.outside] :
-    DecidableRel (region G J).cross := by
-  rintro (u|v) z <;> dsimp [region] <;> infer_instance
+    DecidableRel (region G J).cross
+  | .inl u, v => inferInstanceAs (Decidable (G.cross u v))
+  | .inr z, v => inferInstanceAs (Decidable (G.outside z v ∨ G.outside v z))
 
 /-- Promotion preserves completeness of the two lists, even with repetitions. -/
 theorem region_all (allT : ∀ u, u ∈ G.w) (allH : ∀ v, v ∈ G.h) :

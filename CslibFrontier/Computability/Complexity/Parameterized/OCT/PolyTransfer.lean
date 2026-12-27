@@ -109,14 +109,11 @@ theorem power_le (rev : Bool) (i : U) (j : U ⊕ P) : power rev i j ≤ 1 := by
 noncomputable def system (rev : Bool) (M : Input U P) : Matrix U (U ⊕ P) (Polynomial ℤ) :=
   fun i j => Polynomial.monomial (power rev i j) (M i j)
 
-/-- A bound on one label controls the corresponding polynomial entry. -/
-theorem system_small (rev : Bool) (M : Input U P) (i : U) (j : U ⊕ P) {b : ℕ}
-    (hb : |M i j| ≤ 2 ^ b) : Small (system rev M i j) 1 b := by
-  refine ⟨(Polynomial.natDegree_monomial_le _).trans (power_le rev i j), fun k => ?_⟩
-  rw [system, Polynomial.coeff_monomial_apply]
-  split
-  · exact hb
-  · simp
+/-- Marking an entry with a power of `X` preserves the absolute value of its label
+as the coefficient norm, including for a zero label. -/
+theorem system_norm (rev : Bool) (M : Input U P) (i : U) (j : U ⊕ P) :
+    (system rev M i j).coeffNorm1 = (M i j).natAbs :=
+  Polynomial.sum_monomial_index (M i j) (fun _ => Int.natAbs) Int.natAbs_zero
 
 variable [Fintype U]
 
@@ -129,11 +126,17 @@ noncomputable def numerator (rev : Bool) (M : Input U P) (i : U) (p : P) : Polyn
 theorem numerator_bound (rev : Bool) (M : Input U P) {b L : ℕ}
     (hn : Fintype.card U ≤ L) (i : U) (p : P)
     (hb : ∀ j k, |M j (Function.update Sum.inl i (.inr p) k)| ≤ 2 ^ b) :
-    Small (numerator rev M i p) L (L * (b + L + L)) := by
-  have h := Small.det ((system rev M).submatrix id (Function.update Sum.inl i (.inr p)))
-    (fun j k => system_small rev M j _ (hb j k))
+    Small (numerator rev M i p) L (L * (b + L)) := by
+  let c := Function.update Sum.inl i (.inr p)
+  have hnorm (j k : U) : (system rev M j (c k)).coeffNorm1 ≤ 2 ^ b := by
+    rw [system_norm]
+    have h := hb j k
+    rw [← Int.natCast_natAbs] at h
+    exact_mod_cast h
+  have h := Small.det ((system rev M).submatrix id c)
+    (fun j k => (Polynomial.natDegree_monomial_le _).trans (power_le rev j (c k))) hnorm
   simp only [mul_one] at h
-  exact h.mono hn (Nat.mul_le_mul hn (Nat.add_le_add (Nat.add_le_add_left hn b) hn))
+  exact h.mono hn (Nat.mul_le_mul hn (Nat.add_le_add_left hn b))
 
 /-- Cramer's rule for the port column p at row i. -/
 private theorem replace_eq {K : Type*} [Field K] (M : Matrix U (U ⊕ P) K)

@@ -37,14 +37,17 @@ variable {U P : Type*} {n : ℕ} [DecidableEq U]
 
 /-- Store each label in the constant or linear position of a two-entry list. -/
 @[expose] def denseSystem (rev : Bool) (M : Input U P) : Matrix U (U ⊕ P) (List ℤ) :=
-  fun i j => Dense.store 1 (fun k => if power rev i j = k then M i j else 0)
+  fun i j => if power rev i j = 0 then [M i j, 0] else [0, M i j]
 
 /-- Reading both positions gives the intended monomial. -/
 theorem denseSystem_rep (rev : Bool) (M : Input U P) (i : U) (j : U ⊕ P) :
-    Dense.Rep (denseSystem rev M i j) (system rev M i j) :=
-  Dense.Rep.store (fun _ _ => by
-    simp only [system, Polynomial.coeff_monomial_apply, eq_comm])
-    ((Polynomial.natDegree_monomial_le _).trans (power_le rev i j))
+    Polynomial.ofCoeffList (denseSystem rev M i j) = system rev M i j := by
+  have h := power_le rev i j
+  rcases Nat.eq_zero_or_pos (power rev i j) with he | he
+  · simp [denseSystem, system, he, Polynomial.ofCoeffList_cons]
+  · have he' : power rev i j = 1 := by omega
+    simp [denseSystem, system, he', Polynomial.ofCoeffList_cons,
+      ← Polynomial.C_mul_X_pow_eq_monomial, mul_comm]
 
 /-- Compute a transfer numerator in the row order specified by the equivalence. -/
 def denseNumerator (ρ : Fin n ≃ U) (rev : Bool) (M : Input U P) (i : U) (p : P) : List ℤ :=
@@ -53,7 +56,7 @@ def denseNumerator (ρ : Fin n ≃ U) (rev : Bool) (M : Input U P) (i : U) (p : 
 /-- The computed list represents the Cramer determinant in either orientation. -/
 theorem denseNumerator_rep [Fintype U] (ρ : Fin n ≃ U) (rev : Bool)
     (M : Input U P) (i : U) (p : P) :
-    Dense.Rep (denseNumerator ρ rev M i p) (numerator rev M i p) :=
+    Polynomial.ofCoeffList (denseNumerator ρ rev M i p) = numerator rev M i p :=
   Determinant.rep_det ρ (fun j k => denseSystem_rep rev M j (Function.update Sum.inl i (.inr p) k))
     (fun j k => (Polynomial.natDegree_monomial_le _).trans
       (power_le rev j (Function.update Sum.inl i (.inr p) k)))

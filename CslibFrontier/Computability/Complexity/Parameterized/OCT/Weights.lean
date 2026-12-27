@@ -70,7 +70,7 @@ structure Rows (W U : Type*) where
 @[expose] def bits (L : ℕ) :=
   let n := Isolation.count L
   let B := Isolation.bound L
-  L * (n + Matching.exponent L n B * n + B + L + L)
+  L * (n + Matching.exponent L n B * n + B + L)
 
 private theorem small [Fintype V] [DecidableEq V] (E : V → V ⊕ P → Prop)
     [DecidableRel E] (a : V ↪ Fin L) (b : V ⊕ P ↪ Fin L) (r : Bool) (i : V) (p : P) :
@@ -122,7 +122,8 @@ theorem rows_spec (i : U) (p : W × Bool) :
     let a := Transfer.numerator false (A.forwardLabels E) (.inr i) p
     let b := Transfer.numerator true (A.reverseLabels E) i p
     let L := grid W U
-    Dense.Rep x a ∧ Dense.Rep y b ∧ x.length = 2 * Fintype.card U + 1 ∧
+    Polynomial.ofCoeffList x = a ∧ Polynomial.ofCoeffList y = b ∧
+      x.length = 2 * Fintype.card U + 1 ∧
       y.length = Fintype.card U + 1 ∧ Minors.Small a L (bits L) ∧ Minors.Small b L (bits L) := by
   simp only [rows, buffered_eq, two_mul]
   simp only [buffered, Vector.get_ofFn, Equiv.apply_symm_apply]
@@ -138,7 +139,6 @@ theorem separates {K : Finset W} {c : W → Bool} {D : Finset U}
       (fun i p => toRatFunc (Polynomial.ofCoeffList ((A.rows E).originals i p))) D := by
   have ha (i p) := (A.rows_spec E i p).1
   have hb (i p) := (A.rows_spec E i p).2.1
-  simp only [Dense.Rep] at ha hb
   simp only [ha, hb]
   apply Transfer.poly_tests (F := A.forwardLabels E) (G := A.reverseLabels E) _ _ s can
   · exact Transfer.fromWeights (Isolation.universal _) (Isolation.weights_le _) (forward E) _ _

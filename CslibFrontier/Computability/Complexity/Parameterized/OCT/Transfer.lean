@@ -68,9 +68,14 @@ theorem fromWeights {L n B : ℕ} {w : Fin n → Fin L → Fin L → ℕ}
     (hu : Matching.Universal w) (hw : ∀ j a b, w j a b ≤ B)
     (E : U → U ⊕ P → Prop) [DecidableRel E] (u : U ↪ Fin L) (v : U ⊕ P ↪ Fin L) :
     Label E ((Matching.label E (fun j a b => w j (u a) (v b)) L B).map
-      (Int.castRingHom ℚ)) :=
-  ⟨fun i j => hu.label_ne_zero_map hw E u v i j ℚ,
-    fun c => hu.label_det_map hw E u v (.refl U) c ℚ⟩
+      (Int.castRingHom ℚ)) := by
+  refine ⟨?_, fun c => hu.label_det_map hw E u v (.refl U) c ℚ⟩
+  intro i j
+  let r : Unit ↪ U := ⟨fun _ => i, Function.injective_of_subsingleton _⟩
+  let c : Unit ↪ U ⊕ P := ⟨fun _ => j, Function.injective_of_subsingleton _⟩
+  have h := hu.label_det_map hw E u v r c ℚ
+  rw [Matrix.det_unique] at h
+  exact h.trans ⟨fun ⟨_, he⟩ => he (), fun he => ⟨Equiv.refl _, fun _ => he⟩⟩
 
 /-- The identity matching witnesses invertibility of the interior block. -/
 theorem Label.invertible {E : U → U ⊕ P → Prop} {A : Matrix U (U ⊕ P) ℚ}
@@ -130,10 +135,10 @@ theorem tests {F : ForwardMatrix W H} {G : ReverseMatrix W H}
     by_cases h : i = j <;> simp [M, d, A, h]
   -- The two algebra instances on rational functions agree on rational constants.
   have hC : RatFunc.C = algebraMap ℚ (RatFunc ℚ) := Subsingleton.elim _ _
-  apply Separation.lift_tests atZero D (Paths.transfer F) (originals G)
-  refine Separation.separate atZero D R P Q (Paths.transfer F) (originals G)
+  intro X hX
+  refine (Separation.separate atZero D R P Q (Paths.transfer F) (originals G)
     (fun _ hx => (hfor _).mpr (can.forward_extra s hx))
-    ?_ hi d RatFunc.X A (M.submatrix id Sum.inr) (by simp [atZero]) ?_ ?_ ?_ ?_ ?_
+    ?_ hi d RatFunc.X A (M.submatrix id Sum.inr) (by simp [atZero]) ?_ ?_ ?_ ?_ ?_ X hX).elim ?_
   · intro i hx hr hind
     obtain ⟨Y, hy, hlt⟩ := forward_blocked hx hr
     exact hlt.not_ge ((hfor _).mp hind Y hy)
@@ -160,6 +165,9 @@ theorem tests {F : ForwardMatrix W H} {G : ReverseMatrix W H}
   · rw [hm]
     change M.submatrix id Sum.inl * ((M.submatrix id Sum.inl)⁻¹ * M.submatrix id Sum.inr) = _
     rw [← Matrix.mul_assoc, mul_nonsing_inv _ (isUnit_iff_ne_zero.mpr hdet), Matrix.one_mul]
+  · rintro p ⟨q, hpq⟩
+    refine ⟨algebraMap ℚ (RatFunc ℚ) ∘ p, q, ?_⟩
+    simpa only [copies, RingHom.map_dotProduct] using hpq
 
 end Transfer
 

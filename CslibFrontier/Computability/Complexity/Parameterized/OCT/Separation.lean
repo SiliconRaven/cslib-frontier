@@ -25,7 +25,6 @@ test uses the valuation at a maximal coordinate, allowing poles in the input.
 
 * `Cslib.Complexity.OCT.Separation.separate` produces two linear tests whose product
   has value one exactly on the prescribed subset and strictly smaller value elsewhere.
-* `Cslib.Complexity.OCT.Separation.lift_tests` moves the first test to the valued field.
 
 ## References
 
@@ -209,19 +208,5 @@ theorem separate (v : Valuation K Γ) [hv : v.IsTrivialOn F]
     · have hzero : a (.inr i) ⬝ᵥ Function.extend (Subtype.val : ↥P → S) p 0 = 0 :=
         (dotProduct_extend_zero Subtype.val_injective _ p).trans (hp0 i hx hri)
       simp [hzero]
-
-omit [Fintype U] [DecidableEq U] [Infinite F] in
-/-- Express the two tests in the same field to evaluate the coefficient columns. -/
-theorem lift_tests (v : Valuation K Γ) (X : Finset U)
-    (a : Matrix (U ⊕ U) S F) (b : Matrix U T K)
-    (h : ∀ Y ⊆ X, ∃ (p : S → F) (q : T → K),
-      (∀ i ∈ Y, v (algebraMap F K (a (.inr i) ⬝ᵥ p) * (b i ⬝ᵥ q)) = 1) ∧
-      (∀ i ∉ Y, v (algebraMap F K (a (.inr i) ⬝ᵥ p) * (b i ⬝ᵥ q)) < 1)) :
-    ∀ Y ⊆ X, ∃ (p : S → K) (q : T → K),
-      (∀ i ∈ Y, v (((algebraMap F K ∘ a (.inr i)) ⬝ᵥ p) * (b i ⬝ᵥ q)) = 1) ∧
-      (∀ i ∉ Y, v (((algebraMap F K ∘ a (.inr i)) ⬝ᵥ p) * (b i ⬝ᵥ q)) < 1) := by
-  intro Y hY
-  obtain ⟨p, q, hpq⟩ := h Y hY
-  exact ⟨algebraMap F K ∘ p, q, by simpa only [RingHom.map_dotProduct] using hpq⟩
 
 end Cslib.Complexity.OCT.Separation

@@ -68,6 +68,7 @@ private example : ∃ dec, Spec dec := by
 @[expose] def pad (F : Formula n) : Formula n :=
   F ++ List.ofFn (fun i : Fin n => [(i, true), (i, false)])
 
+/-- Padding preserves the value of every assignment. -/
 @[simp] theorem eval_pad (F : Formula n) (a : Fin n → Bool) :
     (pad F).eval a = F.eval a := by
   have h : PL.CNF.eval a (List.ofFn (fun i : Fin n => [(i, true), (i, false)])) = true := by
@@ -77,6 +78,7 @@ private example : ∃ dec, Spec dec := by
     cases e : a i <;> simp [e]
   simp [pad, h]
 
+/-- Padding preserves the width bound and covers all indices with one new clause each. -/
 theorem pad_bounds (F : Formula n) (hw : Width3 F) :
     Width3 (pad F) ∧ Covers (pad F) ∧ (pad F).length = F.length + n := by
   refine ⟨List.forall_mem_append.mpr ⟨hw, ?_⟩, ?_, by simp [pad]⟩

@@ -58,7 +58,7 @@ structure Query where
   formula : Formula arity
 
 /-- Clause budget including the tautological padding and the unit clauses added in recovery. -/
-@[expose] def clauseCap (n : ℕ) := 106 * n + (2 * n) ^ 2
+@[expose] def clauseCap (n : ℕ) : ℕ := 106 * n + (2 * n) ^ 2
 
 variable (dec : SAT) (G : Instance W H) (hw : ∀ u, u ∈ G.w) (hh : ∀ v, v ∈ G.h)
   [DecidableRel G.inside] [DecidableRel G.cross] [DecidableRel G.outside]

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Parameterized.OCT.Adaptive
+public import CslibFrontier.Computability.Complexity.Parameterized.OCT.Solver
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.IterateWhile
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -170,15 +170,16 @@ theorem restart {k : α → ℕ} (hk : ComputableInPolyTime k enc encNat)
     (ht : ComputableInPolyTime (fun p : α × ℕ × ℕ => trial p.1 p.2.1 p.2.2)
       (encProd enc (encProd encUnary encUnary)) (encSilentOption encBits))
     {c e : ℕ} {f : ℕ → ℝ}
-    (hf : ∀ x i, i ≤ Nat.log 2 (k x + 1) → 0 ≤ f (Rates.padded (23 * 102) (k x + 1) i))
+    (hf : ∀ x i, i ≤ Nat.log 2 (k x + 1) → 0 ≤ f (Rates.padded Reduction.paddingFactor (k x + 1) i))
     (ready : ∀ x i, i ≤ Nat.log 2 (k x + 1) →
-      (trial x i (deadline (k x) (enc x).length c e f i)).isSome = true) :
-    let D := Premises.thresholdDegree (23 * 102) e
+      (trial x i (Premises.deadline (k x) (enc x).length (Isolation.budget c (k x))
+        Reduction.paddingFactor e f i)).isSome = true) :
+    let D := Premises.thresholdDegree Reduction.paddingFactor e
     ∃ (answer : α → List Bool) (time space : α → ℕ) (A : ℝ) (a : ℕ),
       ComputableInTimeAndSpace answer enc encBits time space ∧
       ∀ x, (∃ i ≤ Nat.log 2 (k x + 1), ∃ t ≥ 1, trial x i t = some (answer x)) ∧
         (time x : ℝ) ≤ ((enc x).length + 2 : ℝ) ^ ((3 * D + 5) * a) *
-          (2 : ℝ) ^ ((a : ℝ) * Premises.joint A D (23 * 102) f (k x)) := by
+          (2 : ℝ) ^ ((a : ℝ) * Premises.joint A D Reduction.paddingFactor f (k x)) := by
   let period (x : α) := Nat.log 2 (k x + 1) + 1
   let test (p : α × ℕ) := trial p.1 (p.2 % period p.1) (p.2 / period p.1 + 1)
   have hp : ComputableInPolyTime period enc encUnary :=
@@ -188,7 +189,8 @@ theorem restart {k : α → ℕ} (hk : ComputableInPolyTime k enc encNat)
     apply ht.comp' (g := fun p : α × ℕ => (p.1, p.2 % period p.1, p.2 / period p.1 + 1))
     polytime
   have hit (x : α) (i : ℕ) (hi : i ≤ Nat.log 2 (k x + 1)) :
-      let T := deadline (k x) (enc x).length c e f i
+      let T := Premises.deadline (k x) (enc x).length (Isolation.budget c (k x))
+        Reduction.paddingFactor e f i
       (test (x, period x * (T - 1) + i)).isSome = true := by
     intro T
     have hp' : 0 < period x := Nat.succ_pos _
@@ -204,7 +206,8 @@ theorem restart {k : α → ℕ} (hk : ComputableInPolyTime k enc encNat)
   refine ⟨⟨_, Nat.le_of_lt_succ (Nat.mod_lt j (Nat.succ_pos _)), _, Nat.succ_pos _, hj⟩, ?_⟩
   obtain ⟨i, hi, hb⟩ := Premises.restart_budget (I := (enc x).length) (e := e)
     (a := b + 2 + 3 * d) (hf x) (hA (k x))
-  have hT : k x + 1 ≤ deadline (k x) (enc x).length c e f i := by
+  have hT : k x + 1 ≤ Premises.deadline (k x) (enc x).length (Isolation.budget c (k x))
+      Reduction.paddingFactor e f i := by
     apply le_max_of_le_right
     apply le_max_of_le_left
     have hpow : 0 < 2 ^ Rates.block (k x + 1) i := Nat.pow_pos (by decide)

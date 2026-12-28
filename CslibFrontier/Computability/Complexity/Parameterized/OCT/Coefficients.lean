@@ -200,6 +200,11 @@ theorem build_zero [Semiring R] (d : ℕ) (a : U → S → List R) (b : U → T 
     (us : List U) : build xs ys d a b 0 us (Sym.nil, Sym.nil) = [1] := by
   simp [build]
 
+/-- With no label to process, a positive level has only empty entries. -/
+theorem build_nil [Semiring R] (d : ℕ) (a : U → S → List R) (b : U → T → List R)
+    (j : ℕ) (r : Row S T (j + 1)) : build xs ys d a b (j + 1) [] r = [] := by
+  simp [build]
+
 open Cslib.ForMathlib.Polynomial.CoeffList in
 /-- For complete alphabets the next level sums over every preceding row.
 The table lookup can be replaced by its entry without trimming either product. -/
@@ -236,7 +241,7 @@ theorem build_spec [Semiring R] (hx : ∀ x, x ∈ xs) (hy : ∀ y, y ∈ ys)
   | zero => simp only [build, Shadow.coeff, Pi.single_apply]; split <;> simp [ofCoeffList_cons]
   | succ j ih =>
     cases us with
-    | nil => simp [build, coeff]
+    | nil => simp [build_nil, coeff]
     | cons u us =>
       have deg := coeff_degree ha hb (j + 1) (u :: us) r
       rw [Shadow.coeff, step_eq] at deg ⊢

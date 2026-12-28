@@ -11,15 +11,16 @@ public import CslibFrontier.Computability.Complexity.Parameterized.OCT.MonomialT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.PolyTime.ParityFactorEval.Univariate
+import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
 # Bit length of an ordered shadow column
 
-Two linear forms contribute at each level. Bound the coefficient norm of each
-form by its number of variables times a bound for one input, then apply the
-column norm estimate. The number of rows enters only once, when storing the
-whole column alongside the unary degree.
+Each product contributes to one row, and truncating jets cannot increase
+the sum of absolute coefficients. Bound that sum across all rows after each
+label. The row count enters only when storing the whole column alongside
+the unary degree.
 
 ## Main results
 
@@ -33,7 +34,7 @@ public section
 
 namespace Cslib.Complexity.OCT.Coefficients
 
-open Polynomial Shadow Turing.MultiTapeTM
+open Shadow Turing.MultiTapeTM
 
 variable {U S : Type*} [DecidableEq S] {n j : ℕ}
 
@@ -80,53 +81,77 @@ theorem column_lookup (e : Fin n ≃ S) (d : ℕ) (a b : U → S → List ℤ) (
     column] using List.lookup_map_of_injective hi (build xs xs d a b j us)
       (rows.map fun q => (q, q)) r
 
-/-- The encoded length is at most the number of stored positions times a bound
-linear in the degree of the monomial and in the input bit budget per variable. -/
-private theorem coeff_size {B : ℕ}
-    {a b : U → S → List ℤ}
-    (ha : ∀ u i, (encList encIntBin (a u i)).length ≤ B)
-    (hb : ∀ u i, (encList encIntBin (b u i)).length ≤ B)
-    (us : List U) (r : Row S S j) {z : List ℤ}
-    (hz : ofCoeffList z =
-      Shadow.coeff (fun u i => ofCoeffList (a u i)) (fun u i => ofCoeffList (b u i)) j us r) :
-    (encList encIntBin z).length ≤
-      z.length * (2 * (2 * (Fintype.card S + 2 * B) * j + 2) + 1) := by
-  have factor (v : U → S → List ℤ) (hv : ∀ u i, (encList encIntBin (v u i)).length ≤ B)
-      (u : U) : ∑ i, (ofCoeffList (v u i)).coeffNorm1 ≤ 2 ^ (Fintype.card S + 2 * B) := by
+open Cslib.ForMathlib.Polynomial.CoeffList (sumJet mulJet) in
+private theorem build_cons_norm {xs : List S} (hx : ∀ s, s ∈ xs)
+    (d : ℕ) (a b : U → S → List ℤ) (j : ℕ) (u : U) (us : List U) :
+    ∑ r, polyNorm1 (build xs xs d a b (j + 1) (u :: us) r) ≤
+      (∑ s, polyNorm1 (a u s)) * (∑ t, polyNorm1 (b u t)) *
+        ∑ q, polyNorm1 (build xs xs d a b j us q) := by
+  have addition (J : ℕ) (f : S × S × Row S S j → List ℤ) :
+      polyNorm1 (sumJet J Finset.univ f) ≤ ∑ i, polyNorm1 (f i) := by
+    simp only [polyNorm1, sumJet, List.map_map, Function.comp_def, List.sum_map_range_eq_sum_range]
+    refine le_trans (Finset.sum_le_sum fun k _ => Int.natAbs_sum_le _ _) ?_
+    rw [Finset.sum_comm]
+    refine Finset.sum_le_sum fun i _ => ?_
+    have ht := (polyNorm1_truncZJet J (f i)).le.trans (polyNorm1_take_le _ _)
+    simpa only [polyNorm1, truncZJet, ForMathlib.Polynomial.CoeffList.truncJet,
+      List.map_map, Function.comp_def, List.sum_map_range_eq_sum_range] using ht
+  have product (J : ℕ) (v w : List ℤ) :
+      polyNorm1 (mulJet J v w) ≤ polyNorm1 v * polyNorm1 w :=
+    (polyNorm1_mulZJet_le J v w).trans
+      (Nat.mul_le_mul (polyNorm1_take_le _ _) (polyNorm1_take_le _ _))
+  simp only [build_cons xs xs hx hx]
+  refine le_trans (Finset.sum_le_sum fun r _ => addition _ _) ?_
+  -- Summing over output rows first counts each input triple exactly once.
+  rw [Finset.sum_comm, Finset.sum_mul_sum]
+  simp only [apply_ite polyNorm1, polyNorm1_nil, Finset.sum_ite_eq', Finset.mem_univ,
+    ↓reduceIte, Fintype.sum_prod_type, Finset.sum_mul]
+  simp only [Finset.mul_sum]
+  gcongr with s t x y
+  exact (product _ _ _).trans (Nat.mul_le_mul_right _ (product _ _ _))
+
+private theorem build_norm {B : ℕ} {xs : List S} (hx : ∀ s, s ∈ xs)
+    (d : ℕ) {a b : U → S → List ℤ} (j : ℕ) (us : List U)
+    (ha : ∀ u ∈ us, ∀ i, (encList encIntBin (a u i)).length ≤ B)
+    (hb : ∀ u ∈ us, ∀ i, (encList encIntBin (b u i)).length ≤ B) :
+    ∑ r, polyNorm1 (build xs xs d a b j us r) ≤
+      (2 ^ (Fintype.card S + 2 * B) * 2 ^ (Fintype.card S + 2 * B)) ^ j := by
+  have factor (v : S → List ℤ) (hv : ∀ i, (encList encIntBin (v i)).length ≤ B) :
+      ∑ i, polyNorm1 (v i) ≤ 2 ^ (Fintype.card S + 2 * B) := by
     calc
       _ ≤ ∑ _i : S, 2 ^ (2 * B) := by
         refine Finset.sum_le_sum fun i _ => ?_
-        rw [coeffNorm1_ofCoeffList]
         exact (polyNorm1_le_two_pow_encList _).trans
-          (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left 2 (hv u i)))
+          (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left 2 (hv i)))
       _ ≤ _ := by
         rw [Finset.sum_const, Finset.card_univ, smul_eq_mul, pow_add]
         exact Nat.mul_le_mul_right _ Nat.lt_two_pow_self.le
-  apply length_encList_encIntBin_le_of_polyNorm1_le
-  rw [polyNorm1, ← coeffNorm1_ofCoeffList, hz]
-  have h := coeff_norm (a := fun u i => ofCoeffList (a u i)) (b := fun u i => ofCoeffList (b u i))
-    (factor a ha) (factor b hb) j us
-  rw [← pow_add, ← two_mul, ← pow_mul] at h
-  refine le_trans ?_ h
-  apply Finset.single_le_sum _ (Finset.mem_univ r)
-  exact fun _ _ => Nat.zero_le _
+  induction j generalizing us with
+  | zero =>
+    simp [Fintype.sum_prod_type, Sym.eq_nil_of_card_zero, build_zero]
+  | succ j ih =>
+    cases us with
+    | nil => simp [build_nil]
+    | cons u us =>
+      rw [pow_succ']
+      simp only [List.forall_mem_cons] at ha hb
+      exact (build_cons_norm hx d a b j u us).trans
+        (Nat.mul_le_mul (Nat.mul_le_mul (factor _ ha.1) (factor _ hb.1)) (ih us ha.2 hb.2))
 
-/-- Encoded state size allowance for `n` variables, input degree `d`, and level `j`.
+/-- Encoded state size allowance for `n` variables, truncation parameter `d`, and level `j`.
 Here `B` bounds both the individual input lengths and the number of monomials. -/
 abbrev columnSizeBound (n d j B : ℕ) : ℕ :=
   let L := n * (2 * j + 1)
   let V := (j * (d + d) + 1) * (2 * (2 * (n + 2 * B) * j + 2) + 1)
   2 * j + 1 + B * B * (2 * (2 * (2 * L + 1 + L) + 1 + V) + 1)
 
-/-- A common bound for each input word and the number of monomials controls the
-size of the state at degree `j`. Both input families have degree at most `d`, so
-the stored coefficient lists represent the corresponding polynomial entries. -/
-theorem column_size {d B : ℕ} (e : Fin n ≃ S) {a b : U → S → List ℤ}
-    (ha : ∀ u i, (encList encIntBin (a u i)).length ≤ B)
-    (hb : ∀ u i, (encList encIntBin (b u i)).length ≤ B)
-    (hda : ∀ u i, (ofCoeffList (a u i)).natDegree ≤ d)
-    (hdb : ∀ u i, (ofCoeffList (b u i)).natDegree ≤ d)
-    (hB : (n + j - 1).choose j ≤ B) (us : List U) :
+/-- A common bound for the input words of the labels in `us` and the number of
+monomials controls the size of the state at degree `j`. Truncating products
+cannot increase the norm, even if the input degrees exceed `d`. -/
+theorem column_size {d B : ℕ} (e : Fin n ≃ S) {a b : U → S → List ℤ} (us : List U)
+    (ha : ∀ u ∈ us, ∀ i, (encList encIntBin (a u i)).length ≤ B)
+    (hb : ∀ u ∈ us, ∀ i, (encList encIntBin (b u i)).length ≤ B)
+    (hB : (n + j - 1).choose j ≤ B) :
     (encProd encUnary encColumn (j, column e d a b j us)).length ≤ columnSizeBound n d j B := by
   unfold columnSizeBound
   let L := n * (2 * j + 1)
@@ -148,8 +173,11 @@ theorem column_size {d B : ℕ} (e : Fin n ≃ S) {a b : U → S → List ℤ}
   apply Nat.add_le_add
   · gcongr
     all_goals exact hcode _
-  have hz := coeff_size ha hb us r (build_spec xs xs hx hx hda hdb j us r)
-  rw [← Fintype.card_congr e, Fintype.card_fin] at hz
-  exact hz.trans (Nat.mul_le_mul_right _ (length_build_le xs xs d a b j us r))
+  have h := build_norm hx d j us ha hb
+  rw [← Fintype.card_congr e, Fintype.card_fin, ← pow_add, ← two_mul, ← pow_mul] at h
+  have hr := Finset.single_le_sum (f := fun q => polyNorm1 (build xs xs d a b j us q))
+    (fun _ _ => Nat.zero_le _) (Finset.mem_univ r)
+  exact (length_encList_encIntBin_le_of_polyNorm1_le (hr.trans h)).trans
+    (Nat.mul_le_mul_right _ (length_build_le xs xs d a b j us r))
 
 end Cslib.Complexity.OCT.Coefficients

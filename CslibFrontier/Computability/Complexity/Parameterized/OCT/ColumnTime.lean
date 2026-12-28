@@ -26,8 +26,8 @@ labels backwards reproduces the recursive order of the exact jet calculation.
 ## Main results
 
 * `Cslib.Complexity.OCT.Coefficients.computableInPolyTime_column` computes the
-  whole ordered column from two input forms per label, with a polynomial bound
-  on their encoded lengths and the number of monomials at each level.
+  whole ordered column from two input forms per label and a polynomial bound
+  on the number of monomials at the requested level.
 * `Cslib.Complexity.OCT.Coefficients.computableInPolyTime_columns` tabulates
   the columns of a family of equally sized candidates without changing its order.
 -/
@@ -36,7 +36,6 @@ public section
 
 namespace Cslib.Complexity.OCT.Coefficients
 
-open Polynomial
 open Cslib.ForMathlib.Polynomial.CoeffList (sumJet)
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 
@@ -96,23 +95,18 @@ private theorem iterate_eq (e : Fin n ≃ S) (d : ℕ) (a b : U → S → List �
     exact congrArg (Prod.mk (rowCode e r)) (updateEntry_eq e d a b j _ _ r)
 
 /-- Compute an ordered column on a deterministic multitape machine. Only the two
-input forms per label are read, in the given variable order. The size allowance
-bounds an input polynomial and each distinct monomial count separately. It need
-not itself be computed. The empty label list gives the constant column. -/
+input forms per label are read, in the given variable order. Their encoded lengths
+are bounded by the output of the row machine. The empty label list gives the constant column. -/
 theorem computableInPolyTime_column {α : Type} {enc : α ↪ List Bool}
     {S U : α → Type*} [∀ x, Fintype (S x)] [∀ x, DecidableEq (S x)]
-    {n d B : α → ℕ} (e : ∀ x, Fin (n x) ≃ S x)
+    {n d : α → ℕ} (e : ∀ x, Fin (n x) ≃ S x)
     (a b : ∀ x, U x → S x → List ℤ) (us : ∀ x, List (U x))
     (hn : ComputableInPolyTime n enc encUnary) (hd : ComputableInPolyTime d enc encUnary)
     (hrows : ComputableInPolyTime (fun x => (us x).map fun u =>
       List.ofFn fun i => (a x u (e x i), b x u (e x i))) enc
       (encList (encList encFormPair)))
-    (hB : PolyBounded (fun x => (enc x).length) B)
-    (ha : ∀ x u i, (encList encIntBin (a x u i)).length ≤ B x)
-    (hb : ∀ x u i, (encList encIntBin (b x u i)).length ≤ B x)
-    (hda : ∀ x u i, (ofCoeffList (a x u i)).natDegree ≤ d x)
-    (hdb : ∀ x u i, (ofCoeffList (b x u i)).natDegree ≤ d x)
-    (hc : ∀ x, ∀ i ≤ (us x).length, (n x + i - 1).choose i ≤ B x) :
+    (hc : PolyBounded (fun x => (enc x).length)
+      (fun x => (n x + (us x).length - 1).choose (us x).length)) :
     ComputableInPolyTime (fun x => column (e x) (d x) (a x) (b x) (us x).length (us x))
       enc encColumn := by
   have hj : ComputableInPolyTime (fun x => (us x).length) enc encUnary := by
@@ -122,6 +116,10 @@ theorem computableInPolyTime_column {α : Type} {enc : α ↪ List Bool}
   have hr : ComputableInPolyTime rows enc
       (encList (encList encFormPair)) := by
     simpa only [rows, List.map_reverse] using listReverseWithInput hrows
+  let B (x : α) := (encList (encList encFormPair) (rows x)).length +
+    ((n x + (us x).length - 1).choose (us x).length + 1)
+  have hB : PolyBounded (fun x => (enc x).length) B :=
+    hr.polyBounded_length.add (hc.add (.const 1))
   let bound (x : α) := columnSizeBound (n x) (d x) (us x).length (B x)
   have size (x : α) (i : ℕ) (hi : i ≤ (rows x).length) :
       (encProd encUnary encColumn
@@ -130,7 +128,21 @@ theorem computableInPolyTime_column {α : Type} {enc : α ↪ List Bool}
     unfold rows
     rw [iterate_eq (e x) (d x) (a x) (b x) _ hi]
     rw [List.length_reverse] at hi
-    refine (column_size (e x) (ha x) (hb x) (hda x) (hdb x) (hc x i hi) _).trans ?_
+    have entry (u : U x) (hu : u ∈ ((us x).reverse.take i).reverse) (s : S x) :
+        (encList encIntBin (a x u s)).length ≤ B x ∧
+        (encList encIntBin (b x u s)).length ≤ B x := by
+      obtain ⟨k, rfl⟩ := (e x).surjective s
+      have hm : List.ofFn (fun t => (a x u (e x t), b x u (e x t))) ∈ rows x :=
+        List.mem_map_of_mem (List.mem_of_mem_take (List.mem_reverse.mp hu))
+      have hl := (length_le_encList_of_mem encFormPair
+        (List.mem_ofFn.mpr ⟨k, rfl⟩)).trans (length_le_encList_of_mem (encList encFormPair) hm)
+      simp only [encFormPair, Encoding.length_encProd] at hl
+      unfold B encFormPair
+      omega
+    have hcount := length_codes_le (n x) hi
+    rw [length_codes] at hcount
+    refine (column_size (e x) _ (fun u hu s => (entry u hu s).1)
+      (fun u hu s => (entry u hu s).2) (hcount.trans (Nat.le_add_left _ _))).trans ?_
     dsimp only [bound, columnSizeBound]
     gcongr
   have h := computableInPolyTime_iterate hn hd hr (L := bound) (by
@@ -150,16 +162,11 @@ their coefficient tables in polynomial time. Repeated candidates and repeated
 tags are preserved. No encoding of the underlying label type is needed. -/
 theorem computableInPolyTime_columns {α β : Type}
     {enc : α ↪ List Bool} {tagEnc : β ↪ List Bool}
-    {S U : α → Type} [∀ x, DecidableEq (S x)] [∀ x, Fintype (S x)] [∀ x, LinearOrder (U x)]
-    {n j d B : α → ℕ} (e : ∀ x, Fin (n x) ≃ S x) (tag : ∀ x, Finset (U x) → β)
+    {S U : α → Type*} [∀ x, DecidableEq (S x)] [∀ x, Fintype (S x)] [∀ x, LinearOrder (U x)]
+    {n j d : α → ℕ} (e : ∀ x, Fin (n x) ≃ S x) (tag : ∀ x, Finset (U x) → β)
     (a b : ∀ x, U x → S x → List ℤ) (candidates : ∀ x, List (Finset (U x)))
     (hn : ComputableInPolyTime n enc encUnary) (hd : ComputableInPolyTime d enc encUnary)
-    (hB : PolyBounded (fun x => (enc x).length) B)
-    (ha : ∀ x u i, (encList encIntBin (a x u i)).length ≤ B x)
-    (hb : ∀ x u i, (encList encIntBin (b x u i)).length ≤ B x)
-    (hda : ∀ x u i, (ofCoeffList (a x u i)).natDegree ≤ d x)
-    (hdb : ∀ x u i, (ofCoeffList (b x u i)).natDegree ≤ d x)
-    (hc : ∀ x, ∀ i ≤ j x, (n x + i - 1).choose i ≤ B x)
+    (hc : PolyBounded (fun x => (enc x).length) (fun x => (n x + j x - 1).choose (j x)))
     (hcard : ∀ x, ∀ Y ∈ candidates x, Y.card = j x)
     (hrows : ComputableInPolyTime (fun x => (candidates x).map fun Y =>
       (tag x Y, (Y.sort (· ≤ ·)).map fun u => List.ofFn fun i => (a x u (e x i), b x u (e x i))))
@@ -192,9 +199,8 @@ theorem computableInPolyTime_columns {α β : Type}
       congr 1
       simpa only [us, rows, Finset.sort_empty, List.map_nil] using
         (List.getD_map (candidates p.1) ∅ (n := p.2) (rows p.1)).symm)
-    (hB.comp (g := Prod.fst) src.polyBounded_length)
-    (fun p => ha p.1) (fun p => hb p.1) (fun p => hda p.1) (fun p => hdb p.1)
-    (fun p i hi => hc _ i (hi.trans (hlen p)))
+    (((hc.add (.const 1)).comp (g := Prod.fst) src.polyBounded_length).mono fun p => by
+      simpa only [length_codes] using length_codes_le (n p.1) (hlen p))
   have hcount : ComputableInPolyTime (fun x => (candidates x).length) enc encUnary := by
     simpa only [List.length_map] using length_list' ht
   let col (x : α) (Y : Finset (U x)) :=

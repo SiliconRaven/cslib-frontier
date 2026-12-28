@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Parameterized.OCT.ColumnSize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.Int.Table
 import CslibFrontier.Computability.PolyTime.ParityFactorEval.Univariate
 import CslibFrontier.Tactic.PolyTime
@@ -128,8 +129,10 @@ theorem computableInPolyTime_iterate {α : Type} {enc : α ↪ List Bool}
   have curr := snd enc e
   have hj := unary_min' (unary_add' curr.fst' (const 1)) ((length_list' hrows).comp' src)
   have hk := computableInPolyTime_codes (hn.comp' src) hj
-    (hL.comp (g := Prod.fst) src.polyBounded_length)
-    (fun p k h => card p.1 k (h.trans (Nat.min_le_right _ _)))
+    (by
+      apply PolyBounded.mono (v := fun p => L p.1)
+      · growth_poly
+      exact fun p => card p.1 _ (Nat.min_le_right _ _))
   have hr := listGetDWithInput (hrows.comp' src) curr.fst' []
   unfold advance
   refine hj.prod (mapWithInput (encA := encKey) ?_ ?_)

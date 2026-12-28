@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.Nat.Choose.Vandermonde
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Sym.Card
 
@@ -30,7 +31,7 @@ of the coefficient rows while avoiding the enumeration of all words.
 * `Cslib.Complexity.OCT.Coefficients.codes_eq` identifies the enumeration with the
   ordered list of monomials for any numbering of the alphabet.
 * `Cslib.Complexity.OCT.Coefficients.computableInPolyTime_codes` computes this list
-  given a polynomial bound on the number of distinct monomials at every degree.
+  given a polynomial bound on the number of monomials at the target degree.
 
 ## References
 
@@ -122,6 +123,18 @@ theorem length_codes (n j : ℕ) : (codes n j).length = (n + j - 1).choose j := 
     (nodup_monomials xs j),
     h, Finset.card_univ, Sym.card_sym_eq_choose, Fintype.card_fin]
 
+/-- Every intermediate list fits the final row count plus one. The extra row
+covers the constant monomial when the alphabet is empty and the target degree is positive. -/
+theorem length_codes_le (n : ℕ) {k j : ℕ} (h : k ≤ j) :
+    (codes n k).length ≤ (n + j - 1).choose j + 1 := by
+  cases k with
+  | zero => simp
+  | succ k =>
+    rw [length_codes]
+    have le := Cslib.ForMathlib.Nat.choose_le_choose_add_add (n + k.succ - 1) k.succ (j - k.succ)
+    rw [Nat.add_sub_cancel' h, show n + k.succ - 1 + (j - k.succ) = n + j - 1 by omega] at le
+    exact le.trans (Nat.le_succ _)
+
 variable {α : Type} {enc : α ↪ List Bool}
 
 /-- Compute a multiplicity update on a framed list of unary entries. -/
@@ -131,21 +144,20 @@ variable {α : Type} {enc : α ↪ List Bool}
     ComputableInPolyTime (fun x => bump (i x) (c x)) enc (encList encUnary) := by
   polytime [bump]
 
-/-- A polynomial bound on each distinct level suffices for computing the ordered list.
+/-- A polynomial bound on the final row count suffices for computing the ordered list.
 The bound itself need not be computed. Every multiplicity is at most the target degree. -/
-theorem computableInPolyTime_codes {n j B : α → ℕ}
+theorem computableInPolyTime_codes {n j : α → ℕ}
     (hn : ComputableInPolyTime n enc encUnary) (hj : ComputableInPolyTime j enc encUnary)
-    (hB : PolyBounded (fun x => (enc x).length) B)
-    (hb : ∀ x, ∀ k ≤ j x, (n x + k - 1).choose k ≤ B x) :
+    (hc : PolyBounded (fun x => (enc x).length) (fun x => (n x + j x - 1).choose (j x))) :
     ComputableInPolyTime (fun x => codes (n x) (j x)) enc (encList (encList encUnary)) := by
   refine iterateWith (step := expand) (init := fun x => [List.replicate (n x) 0]) hn hj
     (by polytime) (by polytime [expand])
-    (bound := fun x => B x * (2 * (n x * (2 * j x + 1)) + 1)) (by growth_poly) ?_
+    (bound := fun x => ((n x + j x - 1).choose (j x) + 1) * (2 * (n x * (2 * j x + 1)) + 1))
+    (by growth_poly) ?_
   intro x k hk
   change (encList (encList encUnary) (codes (n x) k)).length ≤ _
   apply length_encList_le_mul
-  · rw [length_codes]
-    exact hb x k hk
+  · exact length_codes_le _ hk
   rw [codes_eq (Equiv.refl (Fin (n x)))]
   intro v hv
   obtain ⟨a, _, rfl⟩ := List.mem_map.mp hv

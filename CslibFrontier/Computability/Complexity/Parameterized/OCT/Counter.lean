@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.CNF
+import CslibFrontier.Logics.Propositional.CNF.Eval
 
 /-!
 # A linear width-three encoding of a Boolean budget
@@ -386,15 +387,17 @@ private theorem relabel_splice {d n m : ℕ} (h : d + n = m)
     CNF.relabel (wireName a o) (splice h F G) =
       CNF.relabel (wireName a o) F ++ CNF.relabel (wireName (wireName a o) (o + d)) G := by
   subst m
-  simp only [splice, CNF.relabel, Clause.relabel, List.map_append, List.map_map, Function.comp_def]
-  congr 2
-  · funext c
-    congr 1
-    funext ⟨i, b⟩
+  unfold splice
+  change List.map _ (_ ++ _) = _
+  rw [List.map_append]
+  apply congrArg₂ (· ++ ·)
+  · refine (CNF.relabel_comp F _ _).trans ?_
+    apply congrArg (fun f => CNF.relabel f F)
+    funext i
     cases i <;> rfl
-  · funext c
-    congr 1
-    funext ⟨i, b⟩
+  · refine (CNF.relabel_comp G _ _).trans ?_
+    apply congrArg (fun f => CNF.relabel f G)
+    funext i
     rcases i with (_ | _) | j
     · rfl
     · rfl

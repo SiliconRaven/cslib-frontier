@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.Declared
 import CslibFrontier.Computability.Complexity.Parameterized.OCT.ConflictTime
 import CslibFrontier.Computability.Complexity.Parameterized.OCT.CounterTime
 import CslibFrontier.Foundations.Data.List.IdxOf
+import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Logics.Propositional.CNF.ExactOne.PolyTime
 import CslibFrontier.Logics.Propositional.CNF.PolyTimeWithInput
 import CslibFrontier.Tactic.PolyTime
@@ -42,14 +43,6 @@ public section
 namespace Cslib.Complexity.OCT.RegionSearch
 
 open Cslib.Logic
-
-private theorem relabel_comp {A B C : Type*} (F : PL.CNF A) (f : A → B) (g : B → C) :
-    (F.relabel f).relabel g = F.relabel (g ∘ f) := by
-  simp only [PL.CNF.relabel, List.map_map]
-  apply List.map_congr_left
-  intro c _
-  simp only [Function.comp_apply, PL.Clause.relabel, List.map_map, Prod.map_comp_map,
-    Function.comp_id]
 
 variable {W H : Type*} [DecidableEq W] (G : Instance W H)
 
@@ -92,10 +85,10 @@ private theorem budgeted_eq (allW : ∀ u, u ∈ G.w) (k : ℕ) :
   change List.map _ (_ ++ _) = _
   rw [List.map_append]
   apply congrArg₂ (· ++ ·)
-  · refine (relabel_comp _ _ _).trans ?_
+  · refine (PL.CNF.relabel_comp _ _ _).trans ?_
     apply congrArg (fun a => PL.CNF.relabel a (CNF.formula G))
     exact funext fun x => state_pos G allW x.1 x.2
-  · refine (relabel_comp _ _ _).trans ?_
+  · refine (PL.CNF.relabel_comp _ _ _).trans ?_
     apply congrArg (fun a => PL.CNF.relabel a (Counter.formula G.w k))
     funext x
     cases x with
@@ -127,7 +120,7 @@ theorem declare_region (hw : ∀ u, u ∈ G.w) (hh : ∀ v, v ∈ G.h) (k : ℕ)
   intro R
   unfold declare query
   dsimp only
-  rw [pad_eq, relabel_comp]
+  rw [pad_eq, PL.CNF.relabel_comp]
   congr 1
   · rw [CNF.labels_length]
   refine congrArg₂ (· ++ ·) ?_ (by rw [CNF.labels_length])

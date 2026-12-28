@@ -101,7 +101,7 @@ variable [DecidableRel G.inside]
 
 /-- On one enumerated compression instance, run the search at schedule index `i`.
 The trace records only the SAT queries actually submitted. -/
-def search (p : Preprocess.Procedure) (dec : SatSearch.SAT) (k i : ℕ) :=
+@[expose] def search (p : Preprocess.Procedure) (dec : SatSearch.SAT) (k i : ℕ) :=
   let Z := Preprocess.wrap p G hg
   let rs := regions G hg Z (k + 1) (Rates.block (k + 1) i)
   RegionSearch.run dec G (fun u => List.mem_toFinset.mp (hg.wtotal.symm ▸ Finset.mem_univ u))

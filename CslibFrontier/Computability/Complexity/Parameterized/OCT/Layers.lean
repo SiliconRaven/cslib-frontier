@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Parameterized.OCT.PolyTransfer
 public import Mathlib.Algebra.Polynomial.CoeffList
-import CslibFrontier.Computability.Complexity.Parameterized.OCT.Coefficients
-import CslibFrontier.Computability.Complexity.Parameterized.OCT.Pivot
+public import CslibFrontier.Computability.Complexity.Parameterized.OCT.Coefficients
+public import CslibFrontier.Computability.Complexity.Parameterized.OCT.Pivot
 
 /-!
 # Selecting shadow layers by polynomial minors
@@ -91,6 +91,16 @@ The degree bound `d` refers to a single entry in either input matrix. -/
     let s := Finset.upShadow (layer d a b j)
     Pivot.run rs.toFinset.card ((j + 1) * (d + d)) (columns s ×ˢ rs)
       (fun Y => build xs ys d a b (j + 1) (Y.sort (· ≤ ·)))
+
+/-- The exact scan order for one successor layer, including the order within ties. -/
+theorem layer_succ (d : ℕ) (a : U → S → List ℤ) (b : U → T → List ℤ) (j : ℕ) :
+    layer xs ys d a b (j + 1) =
+      let rs := monomials xs (j + 1) ×ˢ monomials ys (j + 1)
+      let s := Finset.upShadow (layer xs ys d a b j)
+      Pivot.run rs.toFinset.card ((j + 1) * (d + d)) (columns s ×ˢ rs)
+        (fun Y => build xs ys d a b (j + 1) (Y.sort (· ≤ ·))) := by
+  rw [layer]
+  rfl
 
 /-- The computed layers agree with selection at zero after decoding the coefficient lists. -/
 theorem layer_eq (hx : ∀ x, x ∈ xs) (hy : ∀ y, y ∈ ys)

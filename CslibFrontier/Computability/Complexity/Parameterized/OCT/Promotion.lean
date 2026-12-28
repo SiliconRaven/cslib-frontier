@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.Complexity.Parameterized.OCT.QueryTime
 import CslibFrontier.Foundations.Data.List.IdxOf
+import CslibFrontier.Foundations.Data.List.Product
+import CslibFrontier.Logics.Propositional.CNF.Eval
 
 /-!
 # Region promotion on fixed vertex types
@@ -36,6 +38,7 @@ public section
 namespace Cslib.Complexity.OCT.RegionSearch
 
 open Cslib.Logic
+open Cslib.ForMathlib.List (product_map_map idxOf_map_of_injective)
 
 section Reindex
 variable {W H W' H' : Type*} (G : Instance W H) (F : Instance W' H')
@@ -73,17 +76,12 @@ private theorem bad_map :
   apply Bool.eq_iff_iff.mpr
   simp [CNF.bad, hi, hh, List.any_eq_true, hc, cm, hb]
 
-private theorem map_pairs {A B A' B' : Type*} (l : List A) (r : List B)
-    (a : A → A') (b : B → B') :
-    (l.map a ×ˢ r.map b) = (l ×ˢ r).map (Prod.map a b) := by
-  simp [SProd.sprod, List.product, List.flatMap_map, List.map_flatMap, Function.comp_def]
-
 include hw hh hi hc ho hb in
 private theorem formula_map : CNF.formula F = (CNF.formula G).relabel (Prod.map f id) := by
   have states : (F.w ×ˢ [false, true]) = (G.w ×ˢ [false, true]).map (Prod.map f id) := by
     rw [hw]
-    exact map_pairs G.w [false, true] f id
-  simp only [CNF.formula, states, map_pairs, List.filter_map, bad_map G F f g hh hi hc ho hb]
+    exact product_map_map G.w [false, true] f id
+  simp only [CNF.formula, states, product_map_map, List.filter_map, bad_map G F f g hh hi hc ho hb]
   simp only [PL.CNF.relabel, List.map_append, List.map_map, List.map_flatMap, hw, List.flatMap_map]
   apply congrArg₂ (· ++ ·)
   · refine List.flatMap_congr fun u _ => ?_
@@ -98,12 +96,8 @@ include hw hh hi hc ho hb in
 outside the images do not affect the generated clauses. -/
 private theorem declare_map (k extra : ℕ) : declare F k extra = declare G k extra := by
   simp only [declare, formula_map G F f g hw hh hi hc ho hb, hw, List.length_map,
-    PL.CNF.relabel, List.map_map, Function.comp_def,
-    Cslib.ForMathlib.List.idxOf_map_of_injective f.injective]
-  congr 3
-  refine List.map_congr_left fun c _ => ?_
-  simp [PL.Clause.relabel, List.map_map, Function.comp_def,
-    Cslib.ForMathlib.List.idxOf_map_of_injective f.injective]
+    PL.CNF.relabel_comp, List.map_map, Function.comp_def, Prod.map_fst, Prod.map_snd,
+    id_eq, idxOf_map_of_injective f.injective]
 
 end Reindex
 

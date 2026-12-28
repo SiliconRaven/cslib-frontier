@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Parameterized.OCT.ClockedRecovery
-public import CslibFrontier.Computability.Complexity.Parameterized.OCT.Promotion
+public import CslibFrontier.Computability.Complexity.Parameterized.OCT.QueryTime
+import CslibFrontier.Computability.Complexity.Parameterized.OCT.Promotion
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Tactic.PolyTime
 
